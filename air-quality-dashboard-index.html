@@ -1,0 +1,239 @@
+<!DOCTYPE html>
+
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ESP32 Air Quality Dashboard</title>
+
+<script src="https://unpkg.com/mqtt/dist/mqtt.min.js"></script>
+
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+<style>
+
+body{
+font-family:Arial, sans-serif;
+background:#0f172a;
+color:white;
+margin:0;
+text-align:center;
+}
+
+header{
+background:#020617;
+padding:20px;
+font-size:28px;
+font-weight:bold;
+letter-spacing:1px;
+}
+
+.dashboard{
+display:grid;
+grid-template-columns:repeat(auto-fit,minmax(200px,1fr));
+gap:20px;
+padding:20px;
+}
+
+.card{
+background:#1e293b;
+padding:20px;
+border-radius:12px;
+box-shadow:0 0 10px rgba(0,0,0,0.4);
+}
+
+.value{
+font-size:32px;
+font-weight:bold;
+margin-top:10px;
+}
+
+.good{color:#22c55e;}
+.mid{color:#eab308;}
+.bad{color:#ef4444;}
+
+.chart-container{
+width:90%;
+margin:auto;
+margin-top:20px;
+background:#020617;
+padding:20px;
+border-radius:12px;
+}
+
+</style>
+
+</head>
+
+<body>
+
+<header>
+ESP32 Smart Air Quality Monitor
+</header>
+
+<div class="dashboard">
+
+<div class="card">
+CO
+<div class="value" id="co">--</div>
+ppm
+</div>
+
+<div class="card">
+O3\
+<div class="value" id="o3">--</div>
+ppm
+</div>
+
+<div class="card">
+NH3
+<div class="value" id="nh3">--</div>
+ppm
+</div>
+
+<div class="card">
+Temperature
+<div class="value" id="temp">--</div>
+°C
+</div>
+
+<div class="card">
+Humidity
+<div class="value" id="hum">--</div>
+%
+</div>
+
+<div class="card">
+Air Quality
+<div class="value" id="status">Waiting</div>
+</div>
+
+</div>
+
+<div class="chart-container">
+<canvas id="gasChart"></canvas>
+</div>
+
+<script>
+
+/* ===== MQTT CONNECTION ===== */
+
+const options = {
+username: "hivemq.webclient.1773343927747",
+password: "jA?0lqQ8YrB7#:IUo5!v"
+};
+
+const client = mqtt.connect(
+"wss://907b84ccacdf4ce7868dac677f27ebb5.s1.eu.hivemq.cloud:8884/mqtt",
+options
+);
+
+client.on("connect",function(){
+console.log("MQTT Connected");
+client.subscribe("weatherstation/data");
+});
+
+/* ===== GRAPH SETUP ===== */
+
+const ctx = document.getElementById('gasChart');
+
+const chart = new Chart(ctx,{
+type:'line',
+data:{
+labels:[],
+datasets:[
+{
+label:'CO ppm',
+borderColor:'#ef4444',
+data:[]
+},
+{
+label:'O3 ppm',
+borderColor:'#06b6d4',
+data:[]
+},
+{
+label:'NH3 ppm',
+borderColor:'#eab308',
+data:[]
+}
+]
+},
+options:{
+responsive:true,
+animation:false,
+scales:{
+y:{
+beginAtZero:true
+}
+}
+}
+});
+
+/* ===== AIR QUALITY STATUS ===== */
+
+function getStatus(co,o3,nh3){
+
+if(co<2 && o3<0.9 && nh3<0.2)
+return ["GOOD","good"]
+
+if(co<9 && o3<0.15)
+return ["MODERATE","mid"]
+
+return ["POOR","bad"]
+
+}
+
+/* ===== RECEIVE MQTT DATA ===== */
+
+client.on("message",function(topic,message){
+
+let data = JSON.parse(message.toString())
+
+let co=data.co
+let o3=data.o3
+let nh3=data.nh3
+let temp=data.temperature
+let hum=data.humidity
+
+document.getElementById("co").innerText=co.toFixed(2)
+document.getElementById("o3").innerText=o3.toFixed(3)
+document.getElementById("nh3").innerText=nh3.toFixed(2)
+document.getElementById("temp").innerText=temp.toFixed(1)
+document.getElementById("hum").innerText=hum.toFixed(0)
+
+let status=getStatus(co,o3,nh3)
+
+let statusBox=document.getElementById("status")
+
+statusBox.innerText=status[0]
+statusBox.className="value "+status[1]
+
+/* ===== UPDATE GRAPH ===== */
+
+let time=new Date().toLocaleTimeString()
+
+chart.data.labels.push(time)
+
+chart.data.datasets[0].data.push(co)
+chart.data.datasets[1].data.push(o3)
+chart.data.datasets[2].data.push(nh3)
+
+if(chart.data.labels.length>25){
+
+chart.data.labels.shift()
+
+chart.data.datasets.forEach(d=>{
+d.data.shift()
+})
+
+}
+
+chart.update()
+
+})
+
+</script>
+
+</body>
+</html>
